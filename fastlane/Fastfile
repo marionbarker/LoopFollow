@@ -328,6 +328,33 @@ platform :ios do
       Spaceship::ConnectAPI::BundleIdCapability::Type::APP_GROUPS
     ])
 
+    # Ensure the LoopFollow App Group exists and is attached to every identifier so
+    # that match generates the App Group entitlement in the provisioning profiles.
+    # Previously this had to be done by hand in the Developer Portal.
+    app_group_id = "group.#{APP_IDENTIFIER}"
+    begin
+      app_group = Spaceship::ConnectAPI::AppGroup.find(app_group_id)
+      if app_group.nil?
+        UI.message("Creating App Group #{app_group_id}")
+        app_group = Spaceship::ConnectAPI::AppGroup.create(
+          name: "#{APP_NAME} Group",
+          identifier: app_group_id,
+          platforms: ["IOS"]
+        )
+      end
+      UI.message("Using App Group #{app_group.id} (#{app_group.name})")
+
+      [APP_IDENTIFIER, LA_IDENTIFIER, NOTIFICATION_SERVICE_IDENTIFIER, WATCH_IDENTIFIER, WATCH_WIDGETS_IDENTIFIER].each do |identifier|
+        next unless (bundle_id = Spaceship::ConnectAPI::BundleId.find(identifier))
+        attached = (bundle_id.respond_to?(:app_groups) ? (bundle_id.app_groups || []) : []).map(&:id)
+        next if attached.include?(app_group.id)
+        bundle_id.create_group_relationship(app_group)
+        UI.message("Attached App Group #{app_group_id} to #{identifier}")
+      end
+    rescue => e
+      UI.important("Could not set up App Group #{app_group_id}: #{e.message}")
+    end
+
   end
 
   desc "Provision Certificates"
